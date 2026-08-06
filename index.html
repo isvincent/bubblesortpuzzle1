@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>泡沫排序推盤</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+    <!-- Tone.js for sound effects -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%);
+            overscroll-behavior: none; /* Prevent bounce on mobile */
+            touch-action: manipulation;
+        }
+
+        .puzzle-board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 8px;
+            background-color: rgba(255, 255, 255, 0.4);
+            padding: 10px;
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1), inset 0 0 0 2px rgba(255,255,255,0.5);
+            width: 100%;
+            max-width: 400px;
+            aspect-ratio: 1 / 1;
+            margin: 0 auto;
+            position: relative;
+        }
+
+        .tile {
+            background: white;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1), 0 1px 3px rgba(0,0,0,0.08);
+            transition: transform 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+            user-select: none;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .tile:active {
+            transform: scale(0.95);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .tile.empty {
+            background: transparent;
+            box-shadow: inset 0 4px 6px rgba(0,0,0,0.05);
+            cursor: default;
+        }
+
+        .tile-number {
+            font-size: 1.2rem;
+            font-weight: 900;
+            color: rgba(0,0,0,0.2);
+            position: absolute;
+            top: 4px;
+            left: 8px;
+        }
+
+        .tile-icon {
+            font-size: 2rem;
+            margin-bottom: 4px;
+        }
+
+        .tile-text {
+            font-size: 0.85rem;
+            font-weight: 700;
+            text-align: center;
+            padding: 0 4px;
+            line-height: 1.1;
+        }
+
+        /* Specific tile colors based on Bubble Sort steps */
+        .tile-1 { background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%); color: #8e1f2c; }
+        .tile-2 { background: linear-gradient(135deg, #fbc2eb 0%, #a6c1ee 100%); color: #3b2a71; }
+        .tile-3 { background: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%); color: #1e3a8a; }
+        .tile-4 { background: linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%); color: #065f46; }
+        .tile-5 { background: linear-gradient(135deg, #fccb90 0%, #d57eeb 100%); color: #7c2d12; }
+        .tile-6 { background: linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%); color: #4c1d95; }
+        .tile-7 { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: #7f1d1d; }
+        .tile-8 { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: #0c4a6e; }
+
+        .btn-custom {
+            transition: all 0.2s;
+        }
+        .btn-custom:active {
+            transform: scale(0.95);
+        }
+
+        /* Modal styling */
+        .modal-overlay {
+            backdrop-filter: blur(5px);
+        }
+
+        /* Confetti animation for win */
+        @keyframes confettiFall {
+            0% { transform: translateY(-100vh) rotate(0deg); }
+            100% { transform: translateY(100vh) rotate(360deg); }
+        }
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: #f00;
+            animation: confettiFall 3s linear forwards;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 400px) {
+            .tile-icon { font-size: 1.5rem; }
+            .tile-text { font-size: 0.7rem; }
+            .tile-number { font-size: 1rem; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-4 text-gray-800">
+
+    <div class="w-full max-w-md bg-white/80 backdrop-blur-md rounded-3xl shadow-xl overflow-hidden flex flex-col">
+        
+        <!-- Header -->
+        <div class="bg-gradient-to-r from-blue-500 to-purple-600 p-4 text-white text-center relative shadow-md">
+            <h1 class="text-2xl sm:text-3xl font-black tracking-wider flex items-center justify-center gap-2">
+                <i class="fa-solid fa-arrow-down-a-z animate-bounce"></i>
+                泡沫排序推盤
+            </h1>
+            <p class="text-sm font-medium opacity-90 mt-1">按順序排列演算法的 8 個步驟</p>
+        </div>
+
+        <!-- Status Bar -->
+        <div class="flex justify-between items-center p-4 bg-gray-50 border-b border-gray-200">
+            <div class="flex flex-col items-center bg-white px-4 py-2 rounded-xl shadow-sm border border-gray-100 min-w-[80px]">
+                <span class="text-xs text-gray-500 font-bold uppercase tracking-wide">步數</span>
+                <span id="moveCounter" class="text-xl font-black text-blue-600">0</span>
+            </div>
+            
+            <div class="flex gap-2">
+                <button id="undoBtn" class="btn-custom w-10 h-10 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center shadow-sm disabled:opacity-50 disabled:cursor-not-allowed" title="復原上一小步">
+                    <i class="fa-solid fa-rotate-left"></i>
+                </button>
+                <button id="leaderboardBtn" class="btn-custom w-10 h-10 rounded-full bg-yellow-100 text-yellow-600 flex items-center justify-center shadow-sm" title="排行榜">
+                    <i class="fa-solid fa-trophy"></i>
+                </button>
+            </div>
+
+            <div class="flex flex-col items-center bg-white px-4 py-2 rounded-xl shadow-sm border border-gray-100 min-w-[80px]">
+                <span class="text-xs text-gray-500 font-bold uppercase tracking-wide">時間</span>
+                <span id="timerDisplay" class="text-xl font-black text-purple-600">00:00</span>
+            </div>
+        </div>
+
+        <!-- Game Board Area -->
+        <div class="p-6 flex-grow flex items-center justify-center bg-gray-100/50 relative">
+            
+            <!-- Target Image Reference Button -->
+            <button id="hintBtn" class="absolute top-2 right-2 text-gray-400 hover:text-blue-500 transition-colors z-10" title="查看正確順序">
+                <i class="fa-solid fa-circle-question text-xl"></i>
+            </button>
+
+            <div id="board" class="puzzle-board">
+                <!-- Tiles will be generated by JS -->
+            </div>
+        </div>
+
+        <!-- Controls -->
+        <div class="p-4 bg-white border-t border-gray-200 flex justify-center">
+            <button id="startBtn" class="btn-custom bg-gradient-to-r from-green-400 to-emerald-500 hover:from-green-500 hover:to-emerald-600 text-white font-bold py-3 px-8 rounded-full shadow-lg text-lg flex items-center gap-2">
+                <i class="fa-solid fa-play"></i>
+                開始遊戲 / 打亂
+            </button>
+        </div>
+    </div>
+
+    <!-- Win Modal -->
+    <div id="winModal" class="fixed inset-0 bg-black/60 modal-overlay hidden flex-col items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-3xl p-8 max-w-sm w-full text-center shadow-2xl transform scale-95 transition-transform duration-300">
+            <div class="text-6xl mb-4">🎉</div>
+            <h2 class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-500 mb-2">過關了！</h2>
+            <p class="text-gray-600 mb-6 font-medium">你成功排出了泡沫排序的步驟！</p>
+            
+            <div class="flex justify-around mb-6 bg-gray-50 p-4 rounded-xl">
+                <div>
+                    <div class="text-xs text-gray-400 font-bold">花費時間</div>
+                    <div id="winTime" class="text-xl font-black text-purple-600">00:00</div>
+                </div>
+                <div>
+                    <div class="text-xs text-gray-400 font-bold">總步數</div>
+                    <div id="winMoves" class="text-xl font-black text-blue-600">0</div>
+                </div>
+                <div>
+                    <div class="text-xs text-gray-400 font-bold">分數</div>
+                    <div id="winScore" class="text-xl font-black text-green-500">0</div>
+                </div>
+            </div>
+
+            <div class="mb-6">
+                <input type="text" id="playerName" placeholder="輸入你的大名..." class="w-full px-4 py-2 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-blue-500 text-center font-bold text-gray-700" maxlength="10">
+            </div>
+
+            <button id="saveScoreBtn" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 rounded-xl mb-3 transition-colors shadow-md">
+                儲存成績並查看排行榜
+            </button>
+            <button id="closeWinModalBtn" class="text-gray-400 hover:text-gray-600 font-bold text-sm underline">
+                再玩一次
+            </button>
+        </div>
+    </div>
+
+    <!-- Leaderboard Modal -->
+    <div id="leaderboardModal" class="fixed inset-0 bg-black/60 modal-overlay hidden flex-col items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl relative flex flex-col max-h-[80vh]">
+            <button id="closeLeaderboardBtn" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+            
+            <h2 class="text-2xl font-black text-center text-gray-800 mb-4 flex items-center justify-center gap-2">
+                <i class="fa-solid fa-crown text-yellow-500"></i>
+                排行榜
+            </h2>
+            
+            <div class="overflow-y-auto flex-grow rounded-xl bg-gray-50 p-2 border border-gray-100">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="text-xs text-gray-400 border-b border-gray-200">
+                            <th class="py-2 px-2 text-center">#</th>
+                            <th class="py-2 px-2">玩家</th>
+                            <th class="py-2 px-2 text-right">分數</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboardBody">
+                        <!-- Entries will be injected here -->
+                    </tbody>
+                </table>
+                <div id="emptyLeaderboard" class="hidden text-center py-8 text-gray-400 text-sm font-medium">
+                    目前還沒有成績，快來挑戰！
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hint Modal -->
+    <div id="hintModal" class="fixed inset-0 bg-black/60 modal-overlay hidden flex-col items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl relative">
+            <button id="closeHintBtn" class="absolute top-4 right-4 text-gray-400 hover:text-gray-600">
+                <i class="fa-solid fa-xmark text-xl"></i>
+            </button>
+            <h2 class="text-xl font-black text-center text-gray-800 mb-4">目標順序：泡沫排序步驟</h2>
+            <ol class="list-decimal list-inside space-y-2 text-sm font-medium text-gray-700 bg-blue-50 p-4 rounded-xl">
+                <li>初始化陣列 (準備要排序的資料)</li>
+                <li>選擇相鄰元素 (從頭開始抓取兩個)</li>
+                <li>比較大小 (左邊比右邊大嗎？)</li>
+                <li>判斷是否交換 (根據比較結果決定)</li>
+                <li>進行交換 (大數往右推)</li>
+                <li>移動至下一對 (繼續往右檢查)</li>
+                <li>完成一回合 (最大的數已到最右邊)</li>
+                <li>重複直到完成 (持續步驟直至排序)</li>
+            </ol>
+            <p class="text-xs text-center text-gray-500 mt-4">將盤面依照 1 到 8 的順序排好，右下角留空。</p>
+        </div>
+    </div>
+
+    <script>
+        // --- Game Data Definition ---
+        // 8 Steps of Bubble Sort to be used on the tiles
+        const TILES_DATA = [
+            { id: 1, icon: 'fa-list-ol', text: '初始化陣列' },
+            { id: 2, icon: 'fa-hand-pointer', text: '選擇相鄰元素' },
+            { id: 3, icon: 'fa-scale-balanced', text: '比較大小' },
+            { id: 4, icon: 'fa-code-branch', text: '判斷是否交換' },
+            { id: 5, icon: 'fa-right-left', text: '進行交換' },
+            { id: 6, icon: 'fa-arrow-right', text: '移動至下一對' },
+            { id: 7, icon: 'fa-flag-checkered', text: '完成一回合' },
+            { id: 8, icon: 'fa-repeat', text: '重複直到完成' },
+            { id: 9, empty: true } // The empty slot
+        ];
+
+        // --- State Variables ---
+        let boardState = []; // Current 1D array of tile IDs (1-9)
+        let solvedState = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+        let moveHistory = []; // Array of previous board states for Undo
+        let moves = 0;
+        let isPlaying = false;
+        
+        // Timer variables
+        let timerInterval;
+        let secondsElapsed = 0;
+
+        // Sound Engine (Tone.js)
+        let synth;
+        let isAudioInitialized = false;
+
+        // DOM Elements
+        const boardEl = document.getElementById('board');
+        const moveCounterEl = document.getElementById('moveCounter');
+        const timerDisplayEl = document.getElementById('timerDisplay');
+        const startBtn = document.getElementById('startBtn');
+        const undoBtn = document.getElementById('undoBtn');
+        const hintBtn = document.getElementById('hintBtn');
+        const leaderboardBtn = document.getElementById('leaderboardBtn');
+
+        // Modals
+        const winModal = document.getElementById('winModal');
+        const leaderboardModal = document.getElementById('leaderboardModal');
+        const hintModal = document.getElementById('hintModal');
+
+        // --- STREAMING_CHUNK:Setting up Audio and Sound Effects... ---
+        
+        async function initAudio() {
+            if (!isAudioInitialized) {
+                await Tone.start();
+                // A simple synth for UI sounds
+                synth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.01, decay: 0.1, sustain: 0.1, release: 0.5 }
+                }).toDestination();
+                // Lower volume
+                synth.volume.value = -10;
+                isAudioInitialized = true;
+            }
+        }
+
+        function playSound(type) {
+            if (!isAudioInitialized || !synth) return;
+            
+            try {
+                if (Tone.context.state !== 'running') {
+                    Tone.context.resume();
+                }
+
+                switch (type) {
+                    case 'slide':
+                        synth.triggerAttackRelease("C5", "32n");
+                        break;
+                    case 'error':
+                        synth.triggerAttackRelease(["C3", "C2"], "16n");
+                        break;
+                    case 'win':
+                        // Simple arpeggio
+                        const now = Tone.now();
+                        synth.triggerAttackRelease("C4", "8n", now);
+                        synth.triggerAttackRelease("E4", "8n", now + 0.2);
+                        synth.triggerAttackRelease("G4", "8n", now + 0.4);
+                        synth.triggerAttackRelease("C5", "2n", now + 0.6);
+                        break;
+                    case 'shuffle':
+                        synth.triggerAttackRelease("G4", "16n");
+                        break;
+                }
+            } catch(e) {
+                console.log("Audio play error", e);
+            }
+        }
+
+        // --- STREAMING_CHUNK:Core Game Logic (Initialization, Rendering, Movement)... ---
+
+        function initGame() {
+            // Setup initial solved state visually before starting
+            boardState = [...solvedState];
+            renderBoard();
+            updateUI();
+            undoBtn.disabled = true;
+        }
+
+        function renderBoard() {
+            boardEl.innerHTML = '';
+            boardState.forEach((tileId, index) => {
+                const tileData = TILES_DATA.find(t => t.id === tileId);
+                const tileDiv = document.createElement('div');
+                tileDiv.className = `tile ${tileData.empty ? 'empty' : `tile-${tileData.id}`}`;
+                
+                // Keep track of index in dataset for interaction
+                tileDiv.dataset.index = index;
+                
+                if (!tileData.empty) {
+                    tileDiv.innerHTML = `
+                        <span class="tile-number">${tileData.id}</span>
+                        <i class="fa-solid ${tileData.icon} tile-icon"></i>
+                        <span class="tile-text">${tileData.text}</span>
+                    `;
+                    
+                    // Interaction listeners
+                    tileDiv.addEventListener('click', () => handleTileClick(index));
+                    
+                    // Touch support setup
+                    tileDiv.addEventListener('touchstart', (e) => {
+                        e.preventDefault(); // Prevent scrolling while playing
+                        handleTileClick(index);
+                    }, { passive: false });
+                }
+                
+                boardEl.appendChild(tileDiv);
+            });
+        }
+
+        function getEmptyIndex() {
+            return boardState.indexOf(9);
+        }
+
+        function canMove(index) {
+            const emptyIdx = getEmptyIndex();
+            // A 3x3 grid means adjacent items are either +/- 1 (row) or +/- 3 (col)
+            // Need to prevent wrapping edge cases (e.g. moving from right edge of row 1 to left edge of row 2)
+            const row1 = Math.floor(index / 3);
+            const col1 = index % 3;
+            const row2 = Math.floor(emptyIdx / 3);
+            const col2 = emptyIdx % 3;
+
+            return (Math.abs(row1 - row2) === 1 && col1 === col2) || 
+                   (Math.abs(col1 - col2) === 1 && row1 === row2);
+        }
+
+        function handleTileClick(index) {
+            if (!isPlaying) return;
+            
+            initAudio(); // Ensure audio is ready on first interaction
+
+            if (canMove(index)) {
+                // Save current state for Undo BEFORE making the move
+                moveHistory.push([...boardState]);
+                undoBtn.disabled = false;
+
+                // Swap tile with empty space
+                const emptyIdx = getEmptyIndex();
+                [boardState[index], boardState[emptyIdx]] = [boardState[emptyIdx], boardState[index]];
+                
+                moves++;
+                playSound('slide');
+                updateUI();
+                renderBoard();
+
+                checkWin();
+            } else {
+                playSound('error');
+                // Optional visual shake
+                const tileEls = document.querySelectorAll('.tile');
+                tileEls[index].animate([
+                    { transform: 'translateX(0)' },
+                    { transform: 'translateX(-5px)' },
+                    { transform: 'translateX(5px)' },
+                    { transform: 'translateX(0)' }
+                ], { duration: 200 });
+            }
+        }
+
+        // --- STREAMING_CHUNK:Game Control Logic (Shuffle, Undo, Timer, Win Check)... ---
+
+        function shuffleBoard() {
+            initAudio();
+            // To ensure solvability, we simulate random valid moves from a solved state
+            boardState = [...solvedState];
+            let previousEmpty = -1;
+            
+            // 100 random valid moves usually shuffles a 3x3 well
+            for (let i = 0; i < 100; i++) {
+                const emptyIdx = getEmptyIndex();
+                const possibleMoves = [];
+                
+                // Check all 4 directions
+                const checks = [emptyIdx - 3, emptyIdx + 3, emptyIdx - 1, emptyIdx + 1];
+                
+                checks.forEach(testIdx => {
+                    if (testIdx >= 0 && testIdx < 9 && testIdx !== previousEmpty) {
+                        // Check wrapping logic for left/right
+                        if (Math.abs((testIdx % 3) - (emptyIdx % 3)) + Math.abs(Math.floor(testIdx / 3) - Math.floor(emptyIdx / 3)) === 1) {
+                            possibleMoves.push(testIdx);
+                        }
+                    }
+                });
+
+                if (possibleMoves.length > 0) {
+                    const randomMove = possibleMoves[Math.floor(Math.random() * possibleMoves.length)];
+                    // Swap
+                    [boardState[randomMove], boardState[emptyIdx]] = [boardState[emptyIdx], boardState[randomMove]];
+                    previousEmpty = emptyIdx;
+                }
+            }
+
+            // Reset game state
+            moves = 0;
+            moveHistory = [];
+            undoBtn.disabled = true;
+            isPlaying = true;
+            startBtn.innerHTML = '<i class="fa-solid fa-rotate"></i> 重新打亂';
+            
+            resetTimer();
+            startTimer();
+            
+            playSound('shuffle');
+            renderBoard();
+            updateUI();
+        }
+
+        function undoMove() {
+            if (moveHistory.length > 0 && isPlaying) {
+                // Pop last state
+                boardState = moveHistory.pop();
+                moves++; // Undo counts as a move usually in puzzles to penalize slightly, or could be moves--. Let's do moves++ for score penalty.
+                
+                if (moveHistory.length === 0) {
+                    undoBtn.disabled = true;
+                }
+                
+                playSound('slide');
+                renderBoard();
+                updateUI();
+            }
+        }
+
+        function updateUI() {
+            moveCounterEl.innerText = moves;
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                secondsElapsed++;
+                formatTime(secondsElapsed, timerDisplayEl);
+            }, 1000);
+        }
+
+        function resetTimer() {
+            clearInterval(timerInterval);
+            secondsElapsed = 0;
+            formatTime(0, timerDisplayEl);
+        }
+
+        function formatTime(totalSeconds, element) {
+            const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+            const s = (totalSeconds % 60).toString().padStart(2, '0');
+            element.innerText = `${m}:${s}`;
+            return `${m}:${s}`;
+        }
+
+        function checkWin() {
+            // Check if arrays match
+            const isWin = boardState.every((val, index) => val === solvedState[index]);
+            
+            if (isWin && isPlaying) {
+                isPlaying = false;
+                clearInterval(timerInterval);
+                playSound('win');
+                showWinModal();
+                createConfetti();
+                startBtn.innerHTML = '<i class="fa-solid fa-play"></i> 再玩一次';
+            }
+        }
+
+        function calculateScore() {
+            // Base score based on time and moves.
+            // Optimal moves for 3x3 is at most ~31, but since it's randomly shuffled 100 times, it varies.
+            // Let's create a simple formula: Base 10000 - (time in sec * 10) - (moves * 20)
+            let score = 10000 - (secondsElapsed * 15) - (moves * 30);
+            return Math.max(0, score); // Prevent negative score
+        }
+
+        // --- STREAMING_CHUNK:UI Modals and LocalStorage Leaderboard Logic... ---
+
+        function showWinModal() {
+            document.getElementById('winTime').innerText = formatTime(secondsElapsed, {innerText: ''}); // dummy element
+            document.getElementById('winMoves').innerText = moves;
+            document.getElementById('winScore').innerText = calculateScore();
+            
+            winModal.classList.remove('hidden');
+            winModal.classList.add('flex');
+            
+            // Small pop-in animation
+            setTimeout(() => {
+                winModal.querySelector('div').classList.remove('scale-95');
+                winModal.querySelector('div').classList.add('scale-100');
+            }, 10);
+        }
+
+        function createConfetti() {
+            for (let i = 0; i < 50; i++) {
+                let confetti = document.createElement('div');
+                confetti.className = 'confetti';
+                // Randomize colors, position, duration
+                const colors = ['#f00', '#0f0', '#00f', '#ff0', '#0ff', '#f0f'];
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.left = Math.random() * 100 + 'vw';
+                confetti.style.animationDuration = (Math.random() * 3 + 2) + 's';
+                confetti.style.animationDelay = (Math.random() * 0.5) + 's';
+                document.body.appendChild(confetti);
+                
+                // Clean up
+                setTimeout(() => {
+                    confetti.remove();
+                }, 5000);
+            }
+        }
+
+        // Leaderboard logic
+        const STORAGE_KEY = 'bubbleSortPuzzleLeaderboard';
+
+        function getLeaderboard() {
+            const data = localStorage.getItem(STORAGE_KEY);
+            return data ? JSON.parse(data) : [];
+        }
+
+        function saveToLeaderboard(name, score, timeStr, moves) {
+            const lb = getLeaderboard();
+            lb.push({
+                name: name || '無名英雄',
+                score: score,
+                time: timeStr,
+                moves: moves,
+                date: new Date().toLocaleDateString()
+            });
+            // Sort by score descending
+            lb.sort((a, b) => b.score - a.score);
+            // Keep top 10
+            const top10 = lb.slice(0, 10);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(top10));
+        }
+
+        function renderLeaderboard() {
+            const lb = getLeaderboard();
+            const tbody = document.getElementById('leaderboardBody');
+            const emptyMsg = document.getElementById('emptyLeaderboard');
+            
+            tbody.innerHTML = '';
+            
+            if (lb.length === 0) {
+                emptyMsg.classList.remove('hidden');
+            } else {
+                emptyMsg.classList.add('hidden');
+                lb.forEach((entry, index) => {
+                    // Medal icons for top 3
+                    let rankIcon = index + 1;
+                    if (index === 0) rankIcon = '<i class="fa-solid fa-medal text-yellow-500 text-lg"></i>';
+                    else if (index === 1) rankIcon = '<i class="fa-solid fa-medal text-gray-400 text-lg"></i>';
+                    else if (index === 2) rankIcon = '<i class="fa-solid fa-medal text-amber-700 text-lg"></i>';
+
+                    const tr = document.createElement('tr');
+                    tr.className = "border-b border-gray-100 last:border-0 hover:bg-white transition-colors";
+                    tr.innerHTML = `
+                        <td class="py-3 px-2 text-center font-bold text-gray-500">${rankIcon}</td>
+                        <td class="py-3 px-2">
+                            <div class="font-bold text-gray-800">${entry.name}</div>
+                            <div class="text-[10px] text-gray-400">${entry.time} | ${entry.moves} 步</div>
+                        </td>
+                        <td class="py-3 px-2 text-right font-black text-blue-600">${entry.score}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+        }
+
+        // --- STREAMING_CHUNK:Event Listeners Initialization... ---
+
+        // Button events
+        startBtn.addEventListener('click', shuffleBoard);
+        undoBtn.addEventListener('click', undoMove);
+        
+        // Modal toggles
+        hintBtn.addEventListener('click', () => {
+            initAudio();
+            hintModal.classList.remove('hidden');
+            hintModal.classList.add('flex');
+        });
+        document.getElementById('closeHintBtn').addEventListener('click', () => {
+            hintModal.classList.add('hidden');
+            hintModal.classList.remove('flex');
+        });
+
+        leaderboardBtn.addEventListener('click', () => {
+            initAudio();
+            renderLeaderboard();
+            leaderboardModal.classList.remove('hidden');
+            leaderboardModal.classList.add('flex');
+        });
+        document.getElementById('closeLeaderboardBtn').addEventListener('click', () => {
+            leaderboardModal.classList.add('hidden');
+            leaderboardModal.classList.remove('flex');
+        });
+
+        document.getElementById('closeWinModalBtn').addEventListener('click', () => {
+            winModal.classList.add('hidden');
+            winModal.classList.remove('flex');
+            shuffleBoard();
+        });
+
+        document.getElementById('saveScoreBtn').addEventListener('click', () => {
+            const nameInput = document.getElementById('playerName');
+            const name = nameInput.value.trim();
+            const score = calculateScore();
+            const timeStr = formatTime(secondsElapsed, {innerText:''});
+            
+            saveToLeaderboard(name, score, timeStr, moves);
+            
+            winModal.classList.add('hidden');
+            winModal.classList.remove('flex');
+            
+            // Show leaderboard immediately
+            renderLeaderboard();
+            leaderboardModal.classList.remove('hidden');
+            leaderboardModal.classList.add('flex');
+            
+            nameInput.value = ''; // Reset
+        });
+
+        // Close modals on outside click
+        window.addEventListener('click', (e) => {
+            if (e.target.classList.contains('modal-overlay')) {
+                e.target.classList.add('hidden');
+                e.target.classList.remove('flex');
+            }
+        });
+
+        // Initialize board visually on load
+        window.addEventListener('DOMContentLoaded', initGame);
+
+    </script>
+</body>
+</html>
